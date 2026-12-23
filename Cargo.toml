@@ -3,7 +3,8 @@ name = "common_game_settings"
 version = "0.1.0"
 edition = "2024"
 description = "The settings platform of a game port: where its files live, a sparse player config over generated defaults, and a declarative option registry"
-# license: to be chosen by the owner before publishing (docs/roadmap.md)
+license = "GPL-3.0-or-later"
+# Not published to crates.io for now (docs/roadmap.md); games depend on it by git.
 publish = false
 
 [dependencies]

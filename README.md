@@ -76,3 +76,7 @@ overrides.apply(&REGISTRY, &mut cfg)?; // for this run only, never persisted
 
 - [docs/design.md](docs/design.md): the standard it follows, file by file, and why.
 - [docs/roadmap.md](docs/roadmap.md): milestones, adoption, open decisions.
+
+## Licence
+
+GPL-3.0-or-later (see [LICENSE](LICENSE)). Not published to crates.io; depend on it by git.

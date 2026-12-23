@@ -58,8 +58,8 @@
   whatever the library does; its owner migrates it, with no compatibility needed.
 
 ## Open
-- Licence (both source ports are GPL-3; the owner chooses), public repository, crates.io
-  once the API has settled (after M3).
+- **Decided 2026-12-23:** GPL-3.0-or-later, like the ports. Not published to crates.io for
+  now; games depend on it by git.
 - Whether the baseline keeps being merged from the file (today's behaviour) or from
   `Config::default()` directly with the file as reference only. The outcome is the same
   while the stamp is maintained; the file route also lets a packager ship different
