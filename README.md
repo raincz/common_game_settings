@@ -1,0 +1,52 @@
+# CommonGameSettings
+
+The settings platform a game port builds on, in Rust: where the game's files live, the
+player's config file, and (planned) a declarative table of options that the menu, the
+command line and the generated help are all views of. Adding an option should be a line of
+code, with nothing about files, defaults or locations to re-decide.
+
+## Status
+
+| Part | State |
+|---|---|
+| `paths`: portable game folder (forced, working directory or beside the executable), per-game layout, per-kind environment variables | done |
+| `layered`: sparse player file over a generated defaults baseline | done |
+| option registry (classes, groups, help, CLI flags, hotkeys, live/startup) | planned (M2) |
+| command-line overrides and generated `--help` | planned (M3) |
+| menu model (labels, choices, sliders, advanced switch) | planned (M4) |
+
+## The two rules it exists for
+
+1. **Absent or set.** An option the player never touched is absent from their file and
+   follows the code's default as it changes from version to version. One the player set is
+   kept, even when it equals today's default. So the player's file stays small, and the many
+   advanced and debugging options a game carries never show up in it unless someone set
+   them.
+2. **One folder.** By default the whole game (config, saves, original data, generated data)
+   lives in one folder that can be moved to another machine as it is. Environment variables
+   move any part elsewhere, for packagers who want an XDG layout.
+
+## Use
+
+```rust
+use common_game_settings::{layered::ConfigFile, paths::{Kind, Paths}};
+
+// The standard layout; `.with_dir(Kind::Baked, "assets/baked")` and so on to change it.
+const PATHS: Paths = Paths::new("MYGAME", "mygame.json");
+
+let file = ConfigFile {
+    path: PATHS.config_file(),
+    version: 1, // bump when an option is added, renamed, retyped or its default changes
+    readme: "The defaults, generated. Put your overrides in mygame.json.".into(),
+    app: "mygame".into(),
+};
+let mut cfg: Config = file.load(false)?; // Config: Serialize + Deserialize + Default
+cfg.render.smooth = true;
+file.persist(&cfg, "render.smooth")?; // writes only that key
+let saves = PATHS.dir(Kind::Saves);
+```
+
+## Docs
+
+- [docs/design.md](docs/design.md): the standard it follows, file by file, and why.
+- [docs/roadmap.md](docs/roadmap.md): milestones, adoption, open decisions.
