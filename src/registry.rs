@@ -174,11 +174,32 @@ impl Widget {
     }
 }
 
+/// An option's own command-line flag; any option can also be set with `--set path=value`
+/// ([`crate::cli`]). Flags set an option for one run and are never written to the file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cli {
+    None,
+    /// A pair of flags for a toggle: `on` (`--sky`) and `off` (`--no-sky`, or another word:
+    /// `--windowed`).
+    Switch {
+        on: &'static str,
+        off: &'static str,
+    },
+    /// A flag taking a value (`--fog-distance 30`, or `--fog-distance=30`). `meta` names the
+    /// value in the help (`TILES`); left empty for a toggle, choice or presets row, the help
+    /// lists the labels instead (`off|msaa|1.5x|2x`). The value is read as by
+    /// [`Spec::set_text`].
+    Value {
+        flag: &'static str,
+        meta: &'static str,
+    },
+}
+
 /// One option: where it is in the config, where it lists, what it means, how it changes.
 /// Write rows with struct update syntax over [`Spec::NEW`], giving only what differs:
 ///
 /// ```
-/// use common_game_settings::registry::{Class, Lit, Spec, Widget};
+/// use common_game_settings::registry::{Cli, Lit, Spec, Widget};
 /// const SKY: Spec = Spec {
 ///     path: "render.sky",
 ///     domain: "render",
@@ -188,7 +209,7 @@ impl Widget {
 ///     widget: Widget::toggle(["A plain sky colour", "The cloudy sky"]),
 ///     faithful: Lit::Bool(true),
 ///     key: Some("F6"),
-///     cli: Some("--no-sky"),
+///     cli: Cli::Switch { on: "--sky", off: "--no-sky" },
 ///     ..Spec::NEW
 /// };
 /// ```
@@ -213,8 +234,8 @@ pub struct Spec {
     /// How the current value reads, when the widget's labels aren't enough
     /// (`"off (no fog)"`, `"20 tiles"`). Given the option's value.
     pub show: Option<fn(&Value) -> String>,
-    /// The command-line flag that sets it for one run, if any (`"--no-sky"`).
-    pub cli: Option<&'static str>,
+    /// The command-line flag that sets it for one run, if any.
+    pub cli: Cli,
     /// The hotkey that changes it during play, if any (`"F6"`).
     pub key: Option<&'static str>,
     pub mutability: Mutability,
@@ -235,7 +256,7 @@ impl Spec {
         widget: Widget::ReadOnly,
         faithful: Lit::Null,
         show: None,
-        cli: None,
+        cli: Cli::None,
         key: None,
         mutability: Mutability::Live,
         persists: true,
@@ -395,6 +416,72 @@ impl Spec {
         };
         let before = cfg.clone();
         self.set_index(cfg, to).is_ok() && *cfg != before
+    }
+
+    /// Set the option from text, as typed on the command line: a toggle takes `on`/`off`
+    /// (or `true`/`false`), a choice, stop or preset takes its label; otherwise the text is
+    /// read as a JSON value (`30`, `0.5`, `null`, `true`), or else taken as a string (an
+    /// enum's serde name or alias). A slider's number must be in its range. The typed config
+    /// has the last word: [`edit`] refuses a value its type can't take.
+    pub fn set_text(&self, cfg: &mut Value, raw: &str) -> Result<(), String> {
+        let label = self.labels().iter().position(|l| *l == raw);
+        let index = match self.widget {
+            Widget::Toggle { .. } => match raw {
+                "on" | "true" => Some(1),
+                "off" | "false" => Some(0),
+                _ => None,
+            },
+            Widget::Choice(_) | Widget::Stops(_) => label,
+            Widget::Presets { .. } => {
+                return match label {
+                    Some(i) => self.set_index(cfg, i),
+                    None => Err(format!("wants {}", self.labels().join("|"))),
+                };
+            }
+            Widget::Slider { .. } | Widget::ReadOnly => None,
+        };
+        if let Some(i) = index {
+            return self.set_index(cfg, i);
+        }
+        let value = parse_scalar(raw);
+        if let Widget::Slider { min, max, .. } = self.widget {
+            match value.as_f64() {
+                Some(x) if (min..=max).contains(&x) => {}
+                _ => {
+                    return Err(format!(
+                        "wants a number from {} to {}",
+                        plain(&Value::from(min)),
+                        plain(&Value::from(max))
+                    ));
+                }
+            }
+        }
+        set_existing(cfg, self.path, value)
+    }
+
+    /// The labels a toggle (`on`, `off`), choice, stops slider or presets row offers, in
+    /// order; empty for the others.
+    pub fn labels(&self) -> Vec<&'static str> {
+        match self.widget {
+            Widget::Toggle { .. } => vec!["on", "off"],
+            Widget::Choice(choices) => choices.iter().map(|c| c.label).collect(),
+            Widget::Stops(stops) => stops.iter().map(|s| s.label).collect(),
+            Widget::Presets { presets, .. } => presets.iter().map(|p| p.label).collect(),
+            Widget::Slider { .. } | Widget::ReadOnly => Vec::new(),
+        }
+    }
+
+    /// The flags as the help lists them: `--sky, --no-sky`, `--fog-distance TILES`,
+    /// `--anti-aliasing off|msaa|1.5x|2x`; empty without a flag.
+    pub fn flags_text(&self) -> String {
+        match self.cli {
+            Cli::None => String::new(),
+            Cli::Switch { on, off } => format!("{on}, {off}"),
+            Cli::Value { flag, meta: "" } => {
+                format!("{flag} {}", self.labels().join("|"))
+            }
+            Cli::Value { flag, meta } => format!("{flag} {meta}"),
+        }
     }
 
     /// The config paths a menu change to this row writes into the player's file: its own, a
@@ -576,6 +663,36 @@ impl Registry {
                 _ => {}
             }
         }
+        let mut flags: Vec<&str> = Vec::new();
+        for spec in self.specs {
+            let p = spec.path;
+            let own = match spec.cli {
+                Cli::None => vec![],
+                Cli::Switch { on, off } => {
+                    if !matches!(spec.widget, Widget::Toggle { .. }) {
+                        problems.push(format!(
+                            "{p}: a switch flag on an option that isn't a toggle"
+                        ));
+                    }
+                    vec![on, off]
+                }
+                Cli::Value { flag, meta } => {
+                    if meta.is_empty() && spec.labels().is_empty() {
+                        problems.push(format!("{p}: {flag} needs a name for its value"));
+                    }
+                    vec![flag]
+                }
+            };
+            for flag in own {
+                if !flag.starts_with("--") || flag.contains([' ', '=']) {
+                    problems.push(format!("{p}: {flag:?} is not a --flag"));
+                }
+                if flag == "--set" || flags.contains(&flag) {
+                    problems.push(format!("{p}: {flag} is taken"));
+                }
+                flags.push(flag);
+            }
+        }
         for group in self.advanced {
             if !self.specs.iter().any(|s| s.group == *group) {
                 problems.push(format!("advanced group {group:?} has no options"));
@@ -648,8 +765,13 @@ fn same(a: &Value, b: &Value) -> bool {
     }
 }
 
+/// Text as a value: JSON when it parses as JSON (`30`, `0.5`, `true`, `null`), else a string.
+pub fn parse_scalar(raw: &str) -> Value {
+    serde_json::from_str(raw).unwrap_or_else(|_| Value::String(raw.to_string()))
+}
+
 /// A value as plain text: strings without quotes, null as `unset`.
-fn plain(v: &Value) -> String {
+pub fn plain(v: &Value) -> String {
     match v {
         Value::String(s) => s.clone(),
         Value::Null => "unset".into(),

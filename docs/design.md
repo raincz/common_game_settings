@@ -127,3 +127,28 @@ menu's own state). An option can't be added to the config and forgotten in the m
 Game-specific concerns stay in the game: what an option does, and any session rule (a
 network game pinning options to the host's values, an option shown only while a gamepad is
 connected).
+
+## The command line (`cli`)
+
+- **Overrides for one run.** Every option can be set with `--set path=value`; an option
+  with its own flag (a `--sky`/`--no-sky` pair for a toggle, or `--fog-distance TILES`) by
+  that flag, also as `--flag=value`. Toggles take `on`/`off`, choices, stops and presets
+  their labels; other values are read as JSON, else as a string, so an enum's serde name or
+  legacy alias works. The typed config has the last word: a value its type can't take is
+  an error naming the flag, never a silent default.
+- **Never persisted.** Overrides change the loaded config only. The player's file receives
+  just the one option a menu change persists, so a flag can't leak into it.
+- **The game's own loop.** The game keeps parsing its own arguments; it offers each to
+  `Overrides::take`, which claims option flags and `--set`, and applies them after loading
+  the config. Later flags win. Combinations (a "developer mode" flag that turns on several
+  options) stay game code, applied before the overrides so single flags still win.
+- **Value ranges** beyond a slider's are the game's to enforce, as for values from the file.
+- **Help.** Laid out by the game in sections. An entry is its own flag with its text, or an
+  option of the table, whose flags and text come from its row (choices listed from their
+  labels: `--anti-aliasing off|msaa|1.5x|2x`), so the help and the menu can't drift.
+  80 columns, flags from column 2, text from column 28, long flags on their own row.
+  `check_help`, from a test in the game, proves every option flag is listed once, every
+  listed option has a flag and a text, and every line fits.
+- **Summary.** Every option under its group: a `•` where it differs from the original, the
+  current value, its choices with the original's marked `*`, and how to reach it (hotkey,
+  flags, path); options read only at start are marked.

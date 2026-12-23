@@ -15,10 +15,14 @@
 //!   flag, hotkey, live or startup), read and written through the config by path, that the
 //!   menu, the command line, the generated help and the fidelity rollup are views of; and a
 //!   check that proves the table against the game's config.
+//! - [`cli`]: options set for one run (`--set path=value` and each option's own flag, never
+//!   written to the file), the generated `--help` laid out in the game's sections, and the
+//!   options summary.
 //!
 //! The behaviour is the one an established port already ships (docs/design.md), so that port
 //! adopts the library with no change its players can see.
 
+pub mod cli;
 pub mod layered;
 pub mod paths;
 pub mod registry;

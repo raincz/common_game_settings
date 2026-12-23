@@ -12,7 +12,7 @@ code, with nothing about files, defaults or locations to re-decide.
 | `paths`: portable game folder (forced, working directory or beside the executable), per-game layout, per-kind environment variables | done |
 | `layered`: sparse player file over a generated defaults baseline | done |
 | `registry`: one const table of options (classes, groups, help, widgets, presets, CLI flags, hotkeys, live/startup), the fidelity rollup, a check against the config | done |
-| command-line overrides and generated `--help` | planned (M3) |
+| `cli`: `--set path=value` and per-option flags for one run, generated `--help`, options summary | done |
 | menu model (labels, choices, sliders, advanced switch) | planned (M4) |
 
 ## The two rules it exists for
@@ -59,6 +59,16 @@ const SPECS: &[Spec] = &[Spec {
 const REGISTRY: Registry = Registry { specs: SPECS, advanced: &[] };
 assert_eq!(REGISTRY.check::<Config>(&["gamedata"]), Ok(())); // in a test
 let verdict = REGISTRY.rollup(&snapshot(&cfg)).verdict;
+
+// The command line: the game's own loop offers each argument to the overrides.
+let mut overrides = common_game_settings::cli::Overrides::default();
+let mut it = std::env::args().skip(1);
+while let Some(arg) = it.next() {
+    if !overrides.take(&REGISTRY, &arg, &mut it)? {
+        // the game's own flags
+    }
+}
+overrides.apply(&REGISTRY, &mut cfg)?; // for this run only, never persisted
 ```
 
 ## Docs
