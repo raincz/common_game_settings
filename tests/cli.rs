@@ -7,7 +7,7 @@ mod common;
 use common::*;
 use common_game_settings::cli::{Entry, Overrides, Section, check_help, render, summary};
 use common_game_settings::layered::ConfigFile;
-use common_game_settings::registry::{Cli, Registry, Spec, Widget, snapshot};
+use common_game_settings::registry::{Choice, Cli, Lit, Registry, Spec, Widget, snapshot};
 
 /// Parse `args` the way a game's loop would: offer each to the overrides, keep the rest.
 fn parse(args: &[&str]) -> Result<(Overrides, Vec<String>), String> {
@@ -73,6 +73,33 @@ fn flags_and_set_reach_the_config() {
         (cfg.render.crosshair, cfg.gameplay.thrust),
         (false, Model::Classic)
     );
+    // Labels and toggle words in any case.
+    let cfg = run(&[
+        "--thrust",
+        "Classic",
+        "--set",
+        "render.fog=FAR",
+        "--set",
+        "render.sky=OFF",
+    ])
+    .unwrap();
+    assert_eq!(
+        (cfg.gameplay.thrust, cfg.render.fog, cfg.render.sky),
+        (Model::Classic, 40, false)
+    );
+    // ...and an enum's own names and aliases, when the text as typed isn't one; a string
+    // option keeps the case it was given.
+    let cfg = run(&[
+        "--set",
+        "gameplay.jar_snap=PATCHED",
+        "--set",
+        "gamedata=/Data/Game",
+    ])
+    .unwrap();
+    assert_eq!(cfg.gameplay.jar_snap, PatchArm::Patched);
+    assert_eq!(cfg.gamedata.as_deref(), Some("/Data/Game"));
+    let cfg = run(&["--preset", "CLASSIC"]).unwrap();
+    assert!(!cfg.render.crosshair);
     let cfg = run(&["--set", "gameplay.pool=null"]).unwrap();
     assert_eq!(cfg.gameplay.pool, None, "null clears an override");
 }
@@ -191,14 +218,45 @@ PLAYING
     assert!(
         text.contains(format!("{:<28}How many things the world can hold", "  --pool N").as_str())
     );
+    let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
     assert!(
-        text.contains(
-            format!(
-                "{:<28}Set any option for this run only,",
-                "  --set PATH=VALUE"
-            )
-            .as_str()
-        )
+        words.contains(
+            "--set PATH=VALUE Set any option for this run only, by its path in the config \
+             file (for example render.sky=off). Repeatable."
+        ),
+        "the example is the table's first toggle"
+    );
+}
+
+#[test]
+fn the_set_example_avoids_advanced_options() {
+    // A table whose first toggle is a cheat: the example is the first ordinary one.
+    const CHEAT_FIRST: &[Spec] = &[SPECS[7], SPECS[1]];
+    let registry = Registry {
+        specs: CHEAT_FIRST,
+        advanced: REGISTRY.advanced,
+    };
+    let set = [Section {
+        title: "X",
+        note: None,
+        entries: &[Entry::Set],
+    }];
+    let text = render(&registry, "", &set, 80);
+    let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert_eq!(SPECS[7].path, "gameplay.god_mode");
+    assert!(words.contains("(for example render.sky=off)"), "{words}");
+    // With only advanced toggles, one of those rather than none.
+    const ONLY_CHEAT: &[Spec] = &[SPECS[7]];
+    let registry = Registry {
+        specs: ONLY_CHEAT,
+        ..registry
+    };
+    let text = render(&registry, "", &set, 80);
+    assert!(
+        text.split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .contains("gameplay.god_mode=off")
     );
 }
 
@@ -264,6 +322,23 @@ fn the_table_check_covers_flags() {
             },
             ..Spec::NEW
         },
+        Spec {
+            path: "gameplay.thrust",
+            widget: Widget::Choice(&[
+                Choice {
+                    value: Lit::Str("classic"),
+                    label: "Classic",
+                    help: "",
+                },
+                Choice {
+                    value: Lit::Str("enhanced"),
+                    label: "CLASSIC",
+                    help: "",
+                },
+            ]),
+            faithful: Lit::Str("classic"),
+            ..Spec::NEW
+        },
     ];
     let problems = Registry {
         specs: BAD,
@@ -277,6 +352,7 @@ fn the_table_check_covers_flags() {
         "gameplay.pool: --fog needs a name for its value",
         "gameplay.pool: --fog is taken",
         "render.sky: \"sky\" is not a --flag",
+        "gameplay.thrust: two selections labelled \"CLASSIC\"",
     ] {
         assert!(problems.contains(want), "{want} in:\n{problems}");
     }

@@ -89,7 +89,9 @@ fn reading_is_lenient() {
             "teleport": ["KeyT"],
             "sky": ["KeyQ"],
             "map": ["F6"],
-        }
+            "selector": [],
+        },
+        "padmap": {"forward": ["Gibberish"], "demolish": []},
     }))
     .unwrap();
     let k = &cfg.keymap;
@@ -98,9 +100,18 @@ fn reading_is_lenient() {
     assert_eq!(spelled("forward"), ["KeyQ"]);
     assert_eq!(
         spelled("map"),
-        Vec::<String>::new(),
-        "F6 is the fixed sky's"
+        ["Enter"],
+        "F6 is the fixed sky's: nothing usable, so the defaults"
     );
+    assert!(k.get("selector").is_empty(), "an explicit [] unbinds");
+    let p = &cfg.padmap;
+    let pad = |id| p.get(id).iter().map(|b| PADS.spell(b)).collect::<Vec<_>>();
+    assert_eq!(
+        pad("forward"),
+        ["South"],
+        "an unreadable pad input keeps the default"
+    );
+    assert!(p.get("demolish").is_empty());
     assert_eq!(
         spelled("sky"),
         ["F6"],
@@ -151,6 +162,11 @@ fn a_press_resolves_exact_first_then_tolerant() {
         Some("forward"),
         "tolerant under the layer"
     );
+
+    // A tap of the layer button: the press action on it, not the hold sharing it.
+    assert_eq!(id(p.press_on("View")), Some("map"));
+    assert_eq!(id(p.press_on("North")), None, "demolish needs the layer");
+    assert_eq!(id(k.press_on("KeyW")), None, "forward is a hold");
 
     let down = |names: &'static [&'static str]| move |n: &str| names.contains(&n);
     assert!(k.held("forward", down(&["ArrowUp"])));

@@ -11,7 +11,8 @@
 //!   can hide rows of its own (an option that only means something with a gamepad).
 //! - **Row state:** *live* (changeable now: not read-only, not a startup option during
 //!   play, not pinned by a session rule), *changed* (off the code's default: draw it
-//!   bright, the default quiet), and the help: the option's text and the current choice's.
+//!   bright, the default quiet), the help (the option's text and the current choice's), and
+//!   which selection is the original's ([`faithful_index`]), for a menu that marks it.
 //! - **Changes:** a gamepad's navigation ([`Menu::navigate`]), a click on a toggle or
 //!   choice ([`Spec::step`]), a drag along a slider ([`slide`]). Each reports what changed;
 //!   the game applies it and persists [`Spec::written_paths`].
@@ -334,6 +335,20 @@ pub fn selection_help(spec: &Spec, cfg: &Value) -> Option<&'static str> {
         _ => None,
     }
     .filter(|h| !h.is_empty())
+}
+
+/// Which selection is the original game's ([`Spec::faithful`]), for a menu that marks it
+/// (`OFF (RETAIL)`): a toggle's 0 (off) or 1 (on), a choice's, stop's or preset's index.
+/// None for sliders, read-only options, and an original value that is none of them.
+pub fn faithful_index(spec: &Spec) -> Option<usize> {
+    let v = spec.faithful.to_value();
+    match spec.widget {
+        Widget::Toggle { values, .. } => values.iter().position(|l| l.matches(&v)),
+        Widget::Choice(choices) => choices.iter().position(|c| c.value.matches(&v)),
+        Widget::Stops(stops) => stops.iter().position(|s| s.value.matches(&v)),
+        Widget::Presets { presets, .. } => presets.iter().position(|p| v.as_str() == Some(p.label)),
+        Widget::Slider { .. } | Widget::ReadOnly => None,
+    }
 }
 
 /// Set a slider or stops slider from a position along its track, `frac` from 0 (left) to

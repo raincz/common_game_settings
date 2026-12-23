@@ -5,7 +5,8 @@ mod common;
 
 use common::*;
 use common_game_settings::menu::{
-    Cursor, Focus, Nav, NavOut, Row, View, changed, selection_help, slide, track_position,
+    Cursor, Focus, Nav, NavOut, Row, View, changed, faithful_index, selection_help, slide,
+    track_position,
 };
 use common_game_settings::registry::{get, snapshot};
 use serde_json::json;
@@ -104,6 +105,40 @@ fn which_rows_are_live() {
 
 #[test]
 fn changed_and_help() {
+    // The original's selection, for a menu that marks it (`OFF (RETAIL)`).
+    assert_eq!(faithful_index(spec("render.sky")), Some(1), "on");
+    assert_eq!(faithful_index(spec("render.crosshair")), Some(0), "off");
+    assert_eq!(faithful_index(spec("gameplay.jar_snap")), Some(0), "retail");
+    assert_eq!(faithful_index(spec("gameplay.thrust")), Some(0), "classic");
+    assert_eq!(faithful_index(spec("render.fog")), Some(1), "20 tiles");
+    assert_eq!(faithful_index(spec("render.preset")), Some(1), "classic");
+    assert_eq!(
+        faithful_index(spec("render.marker_scale")),
+        None,
+        "a slider"
+    );
+    // labels() names the selections in index order, toggles included, so a menu can put
+    // labels()[index] and the mark side by side.
+    let cfg = snapshot(&Config::default());
+    for path in [
+        "render.sky",
+        "render.crosshair",
+        "gameplay.jar_snap",
+        "gameplay.thrust",
+    ] {
+        let s = spec(path);
+        let i = s.index(&cfg).unwrap();
+        assert_eq!(s.labels()[i], s.text(&cfg), "{path}");
+    }
+    assert_eq!(
+        spec("render.sky").labels()[faithful_index(spec("render.sky")).unwrap()],
+        "on"
+    );
+    assert_eq!(
+        spec("render.sky").words(),
+        ["on", "off"],
+        "the command line's usual order"
+    );
     let defaults = snapshot(&Config::default());
     let mut cfg = defaults.clone();
     assert!(!changed(spec("render.marker_scale"), &cfg, &defaults));

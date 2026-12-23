@@ -11,7 +11,8 @@
 //! `{ "<action id>": ["<binding>", …], … }`. It is an option subtree like any other: a
 //! change to one action persists that action's key only (absent or set), and resetting the
 //! bindings unsets the whole path. Reading it, unknown actions and unreadable bindings are
-//! skipped with a note, and actions the file doesn't name keep their defaults.
+//! skipped with a note, and actions the file doesn't name keep their defaults, as does an
+//! action whose list named bindings of which none can be used (an explicit `[]` unbinds).
 //!
 //! **Rules.**
 //! - A binding belongs to one action: assigning it takes it off whichever action had it.
@@ -275,6 +276,17 @@ impl<D: Device> Bindings<D> {
         tolerant
     }
 
+    /// The first press action (in table order) bound to `input` with no modifiers: what a
+    /// tap of a button fires when hold actions share it (a gamepad's layer button that also
+    /// opens the map).
+    pub fn press_on(&self, input: &str) -> Option<&'static Action> {
+        let l = D::LAYOUT;
+        l.actions.iter().zip(&self.binds).find_map(|(a, binds)| {
+            (a.kind == Kind::Press && binds.iter().any(|b| b.input == input && b.mods == 0))
+                .then_some(a)
+        })
+    }
+
     /// Is a hold action live? Any of its bindings whose input and modifiers are all down
     /// (`down` answers input and modifier names).
     pub fn held(&self, id: &str, down: impl Fn(&str) -> bool) -> bool {
@@ -423,6 +435,12 @@ impl<'de, D: Device> Deserialize<'de> for Bindings<D> {
                     Some(b) => binds.push(b),
                     None => eprintln!("note: config: {p}.{id}: unreadable {} {t:?}", l.noun),
                 }
+            }
+            // A list that named bindings, none of them usable, is a mistake in the file,
+            // not a wish to unbind (that is `[]`): the action keeps its defaults.
+            if binds.is_empty() && !texts.is_empty() {
+                eprintln!("note: config: {p}.{id}: nothing usable, keeping the defaults");
+                continue;
             }
             out.binds[i] = binds;
         }

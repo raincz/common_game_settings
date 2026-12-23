@@ -16,6 +16,7 @@
 //! **Summary.** [`summary`] lists every option under its group: the current value, the
 //! choices with the original's marked `*`, and how to reach it (hotkey, flag, path).
 
+use crate::menu::faithful_index;
 use crate::registry::{Cli, Registry, Spec, Widget, edit, parse_scalar, plain, set_existing};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -79,7 +80,7 @@ impl Overrides {
                 }
                 Cli::Value { flag, meta } if name == flag => {
                     let what = if meta.is_empty() {
-                        spec.labels().join("|")
+                        spec.words().join("|")
                     } else {
                         meta.to_string()
                     };
@@ -103,6 +104,10 @@ impl Overrides {
 
     /// Set the overrides in the loaded config, in order. The first one that fails stops
     /// with a message naming it; the config keeps the ones before it.
+    ///
+    /// Each override is a round trip through the typed config, two when the text as typed
+    /// fails and the lower-case retry runs. Fine once at startup; keep the retry here, out
+    /// of anything that runs often.
     pub fn apply<C: Serialize + DeserializeOwned>(
         &self,
         registry: &Registry,
@@ -110,26 +115,39 @@ impl Overrides {
     ) -> Result<(), String> {
         for set in &self.sets {
             let spec = registry.get(&set.path);
-            edit(cfg, |v| match spec {
-                Some(spec) => spec.set_text(v, &set.raw),
-                None => set_existing(v, &set.path, parse_scalar(&set.raw)),
-            })
-            .map_err(|e| match spec {
-                // A choice-like option gets its choices, not serde's variant names.
-                Some(spec) if !spec.labels().is_empty() && !e.starts_with("wants") => {
-                    let or_number = if matches!(spec.widget, Widget::Stops(_)) {
-                        "a number or "
+            let try_set = |cfg: &mut C, raw: &str| {
+                edit(cfg, |v| match spec {
+                    Some(spec) => spec.set_text(v, raw),
+                    None => set_existing(v, &set.path, parse_scalar(raw)),
+                })
+            };
+            // Any case, for an enum's own names and aliases too (`MC1` for `mc1`): the
+            // text as typed first (a path keeps its case), then in lower case.
+            let lower = set.raw.to_lowercase();
+            try_set(cfg, &set.raw)
+                .or_else(|e| {
+                    if lower != set.raw {
+                        try_set(cfg, &lower).map_err(|_| e)
                     } else {
-                        ""
-                    };
-                    format!(
-                        "{}: wants {or_number}{}",
-                        set.origin,
-                        spec.labels().join("|")
-                    )
-                }
-                _ => format!("{}: {e}", set.origin),
-            })?;
+                        Err(e)
+                    }
+                })
+                .map_err(|e| match spec {
+                    // A choice-like option gets its choices, not serde's variant names.
+                    Some(spec) if !spec.words().is_empty() && !e.starts_with("wants") => {
+                        let or_number = if matches!(spec.widget, Widget::Stops(_)) {
+                            "a number or "
+                        } else {
+                            ""
+                        };
+                        format!(
+                            "{}: wants {or_number}{}",
+                            set.origin,
+                            spec.words().join("|")
+                        )
+                    }
+                    _ => format!("{}: {e}", set.origin),
+                })?;
         }
         Ok(())
     }
@@ -163,21 +181,42 @@ pub enum Entry {
     },
     /// The option at this path: its flags and help text come from its row.
     Option(&'static str),
-    /// `--set PATH=VALUE`, with the standard text.
+    /// `--set PATH=VALUE`, with the standard text; its example is the table's first toggle
+    /// outside the advanced groups.
     Set,
 }
 
 const SET_FLAGS: &str = "--set PATH=VALUE";
-const SET_TEXT: &str = "Set any option for this run only, by its path in the config file \
-                        (for example render.sky=false). Repeatable.";
+const SET_TEXT: &str = "Set any option for this run only, by its path in the config file";
+
+/// The `--set` entry's text, its example taken from the game's own table: its first toggle
+/// outside the advanced groups (`path=off`), so the example is always a real path of that
+/// game.
+fn set_text(registry: &Registry) -> String {
+    let toggles = || {
+        registry
+            .specs
+            .iter()
+            .filter(|s| matches!(s.widget, Widget::Toggle { .. }))
+    };
+    // Not a debug or cheat option, where the game has another.
+    let example = toggles()
+        .find(|s| !registry.is_advanced(s))
+        .or_else(|| toggles().next())
+        .map(|s| format!(" (for example {}=off)", s.path))
+        .unwrap_or_default();
+    format!("{SET_TEXT}{example}. Repeatable.")
+}
 
 impl Entry {
     /// The flags and text, `None` for an option the table lacks.
-    fn parts(&self, registry: &Registry) -> Option<(String, &'static str)> {
+    fn parts(&self, registry: &Registry) -> Option<(String, String)> {
         match *self {
-            Entry::Own { flags, text } => Some((flags.to_string(), text)),
-            Entry::Option(path) => registry.get(path).map(|s| (s.flags_text(), s.help)),
-            Entry::Set => Some((SET_FLAGS.to_string(), SET_TEXT)),
+            Entry::Own { flags, text } => Some((flags.to_string(), text.to_string())),
+            Entry::Option(path) => registry
+                .get(path)
+                .map(|s| (s.flags_text(), s.help.to_string())),
+            Entry::Set => Some((SET_FLAGS.to_string(), set_text(registry))),
         }
     }
 }
@@ -219,7 +258,7 @@ pub fn render(registry: &Registry, intro: &str, sections: &[Section], width: usi
         }
         for entry in section.entries {
             let (flags, text) = entry.parts(registry).unwrap_or_default();
-            let lines = wrap(text, body);
+            let lines = wrap(&text, body);
             let head = format!("  {flags}");
             if head.chars().count() + 2 <= TEXT_COL {
                 let first = lines.first().map(String::as_str).unwrap_or("");
@@ -326,26 +365,19 @@ fn choices_hint(spec: &Spec) -> String {
             .collect();
         format!("({})", inner.join(", "))
     };
-    let v = spec.faithful.to_value();
+    // One lookup with the menu's mark, so the two never disagree.
+    let faithful = faithful_index(spec);
     match spec.widget {
-        Widget::Toggle { values, .. } => {
-            if values[1].matches(&v) {
-                "(*on, off)".into()
-            } else {
-                "(*off, on)".into()
-            }
-        }
-        Widget::Choice(choices) => marked(
-            spec.labels(),
-            choices.iter().position(|c| c.value.matches(&v)),
-        ),
-        Widget::Presets { presets, .. } => {
+        Widget::Toggle { .. } => match faithful {
+            Some(1) => "(*on, off)".into(),
+            Some(_) => "(*off, on)".into(),
+            None => "(on, off)".into(),
+        },
+        Widget::Choice(_) => marked(spec.labels(), faithful),
+        Widget::Presets { .. } => {
             let mut labels = spec.labels();
             labels.push("custom");
-            marked(
-                labels,
-                presets.iter().position(|p| v.as_str() == Some(p.label)),
-            )
+            marked(labels, faithful)
         }
         _ => format!("(faithful {})", faithful_text(spec)),
     }

@@ -133,9 +133,12 @@ connected).
 - **Overrides for one run.** Every option can be set with `--set path=value`; an option
   with its own flag (a `--sky`/`--no-sky` pair for a toggle, or `--fog-distance TILES`) by
   that flag, also as `--flag=value`. Toggles take `on`/`off`, choices, stops and presets
-  their labels; other values are read as JSON, else as a string, so an enum's serde name or
-  legacy alias works. The typed config has the last word: a value its type can't take is
-  an error naming the flag, never a silent default.
+  their labels; other values are read as JSON, else as a string, so an enum's serde name
+  or legacy alias works. All in any case: labels directly (`check` refuses labels of one
+  row that differ only by case), anything else by a retry in lower case when the text as
+  typed fails, so a string option such as a path keeps its case. The typed config has the
+  last word: a value its type can't take is an error naming the flag, never a silent
+  default.
 - **Never persisted.** Overrides change the loaded config only. The player's file receives
   just the one option a menu change persists, so a flag can't leak into it.
 - **The game's own loop.** The game keeps parsing its own arguments; it offers each to
@@ -146,6 +149,8 @@ connected).
 - **Help.** Laid out by the game in sections. An entry is its own flag with its text, or an
   option of the table, whose flags and text come from its row (choices listed from their
   labels: `--anti-aliasing off|msaa|1.5x|2x`), so the help and the menu can't drift.
+  The standard `--set` entry takes its example from the game's own table (its first toggle
+  outside the advanced groups), so the example is always a real path of that game.
   80 columns, flags from column 2, text from column 28, long flags on their own row.
   `check_help`, from a test in the game, proves every option flag is listed once, every
   listed option has a flag and a text, and every line fits.
@@ -175,7 +180,11 @@ connected).
 - **Absent or set, again:** a rebind persists that one action's key
   (`controls.keymap.throttle_forward`); resetting unsets the whole map. Reading is lenient:
   unknown actions and unreadable or fixed bindings are skipped with a note, and actions the
-  file doesn't name keep their defaults.
+  file doesn't name keep their defaults. So does an action whose list named bindings of
+  which none can be used: a mistake in the file, not a wish to unbind (that is `[]`).
+- **A tap and a hold on one button:** `press_on` gives the press action bound bare to an
+  input, for a button whose hold is taken by another action (a gamepad's layer button that
+  also opens the map).
 
 ## The menu model (`menu`)
 
@@ -193,6 +202,11 @@ and every change comes from here.
   is pinned when any of its options is).
 - **Changed:** a value off the code's default, drawn bright; one at the default, quiet.
 - **Help:** the option's text, and the current choice's (toggle, choice, preset, "custom").
+- **The original's choice:** which selection is the original game's, so a menu can mark it
+  its own way (`OFF (RETAIL)`); the summary's `*` uses the same lookup. A row's labels are
+  in selection order (a toggle's: `off`, `on`), so label and mark line up. Toggles keep
+  the words `on` and `off`, also the command-line words; how they are drawn (capitals,
+  marks) is the game's.
 - **Gamepad navigation:** the focus walks the tab bar, the live rows and the advanced
   switch; left and right step a value, press flips or steps, starts a capture on an action
   row, or resets the bindings; back goes up a level and finally closes. Each step reports

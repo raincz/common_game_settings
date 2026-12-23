@@ -419,14 +419,15 @@ impl Spec {
     }
 
     /// Set the option from text, as typed on the command line: a toggle takes `on`/`off`
-    /// (or `true`/`false`), a choice, stop or preset takes its label; otherwise the text is
+    /// (or `true`/`false`), a choice, stop or preset takes its label, both in any case
+    /// (`Pitch Black` for `PITCH BLACK`); otherwise the text is
     /// read as a JSON value (`30`, `0.5`, `null`, `true`), or else taken as a string (an
     /// enum's serde name or alias). A slider's number must be in its range. The typed config
     /// has the last word: [`edit`] refuses a value its type can't take.
     pub fn set_text(&self, cfg: &mut Value, raw: &str) -> Result<(), String> {
-        let label = self.labels().iter().position(|l| *l == raw);
+        let label = self.labels().iter().position(|l| same_label(l, raw));
         let index = match self.widget {
-            Widget::Toggle { .. } => match raw {
+            Widget::Toggle { .. } => match raw.to_lowercase().as_str() {
                 "on" | "true" => Some(1),
                 "off" | "false" => Some(0),
                 _ => None,
@@ -435,7 +436,7 @@ impl Spec {
             Widget::Presets { .. } => {
                 return match label {
                     Some(i) => self.set_index(cfg, i),
-                    None => Err(format!("wants {}", self.labels().join("|"))),
+                    None => Err(format!("wants {}", self.words().join("|"))),
                 };
             }
             Widget::Slider { .. } | Widget::ReadOnly => None,
@@ -459,15 +460,25 @@ impl Spec {
         set_existing(cfg, self.path, value)
     }
 
-    /// The labels a toggle (`on`, `off`), choice, stops slider or presets row offers, in
-    /// order; empty for the others.
+    /// The labels a toggle, choice, stops slider or presets row offers, in selection order:
+    /// `labels()[i]` names selection `i` of [`Spec::index`] (a toggle's are `off`, `on`).
+    /// Empty for the others.
     pub fn labels(&self) -> Vec<&'static str> {
         match self.widget {
-            Widget::Toggle { .. } => vec!["on", "off"],
+            Widget::Toggle { .. } => vec!["off", "on"],
             Widget::Choice(choices) => choices.iter().map(|c| c.label).collect(),
             Widget::Stops(stops) => stops.iter().map(|s| s.label).collect(),
             Widget::Presets { presets, .. } => presets.iter().map(|p| p.label).collect(),
             Widget::Slider { .. } | Widget::ReadOnly => Vec::new(),
+        }
+    }
+
+    /// The words the command line takes, as the help and messages list them: `on`, `off`
+    /// for a toggle (the usual order), else the labels. Empty for the others.
+    pub fn words(&self) -> Vec<&'static str> {
+        match self.widget {
+            Widget::Toggle { .. } => vec!["on", "off"],
+            _ => self.labels(),
         }
     }
 
@@ -478,7 +489,7 @@ impl Spec {
             Cli::None => String::new(),
             Cli::Switch { on, off } => format!("{on}, {off}"),
             Cli::Value { flag, meta: "" } => {
-                format!("{flag} {}", self.labels().join("|"))
+                format!("{flag} {}", self.words().join("|"))
             }
             Cli::Value { flag, meta } => format!("{flag} {meta}"),
         }
@@ -598,8 +609,10 @@ impl Registry {
     /// Checks: paths are unique and exist in `C::default()`; every listed value (the
     /// original's, each selection, a slider's ends, each preset's) can be written and reads
     /// back as itself; each toggle's and choice's default and original value are among its
-    /// selections; each preset reads back as itself; every advanced group has rows; every
-    /// option of `C` is in the table or under an `internal` path.
+    /// selections; each preset reads back as itself; no two selections of a row share a
+    /// label (case aside, as the command line reads them); flags are well formed and
+    /// unique; every advanced group has rows; every option of `C` is in the table or under
+    /// an `internal` path.
     pub fn check<C: Serialize + DeserializeOwned + Default>(
         &self,
         internal: &[&str],
@@ -661,6 +674,18 @@ impl Registry {
                     }
                 }
                 _ => {}
+            }
+        }
+        for spec in self
+            .specs
+            .iter()
+            .filter(|s| !matches!(s.widget, Widget::Toggle { .. }))
+        {
+            let labels = spec.labels();
+            for (i, l) in labels.iter().enumerate() {
+                if labels[..i].iter().any(|m| same_label(l, m)) {
+                    problems.push(format!("{}: two selections labelled {l:?}", spec.path));
+                }
             }
         }
         let mut flags: Vec<&str> = Vec::new();
@@ -730,6 +755,10 @@ pub fn snapshot<C: Serialize>(cfg: &C) -> Value {
 /// typed config again. If `f` fails, or the tree no longer fits the config's types, `cfg` is
 /// left as it was.
 ///
+/// Each call is a whole round trip (serialize, edit, deserialize): right for a change a
+/// player makes, not for anything that runs every frame. A menu that draws from the values
+/// should take one [`snapshot`] per change, not one per frame.
+///
 /// For example, a menu's "next" on a row: `edit(&mut cfg, |v| Ok(spec.step(v, true)))`.
 pub fn edit<C: Serialize + DeserializeOwned, R>(
     cfg: &mut C,
@@ -763,6 +792,11 @@ fn same(a: &Value, b: &Value) -> bool {
         (Some(x), Some(y)) => (x - y).abs() < 1e-3,
         _ => a == b,
     }
+}
+
+/// Do two labels name the same selection? Case doesn't matter.
+fn same_label(a: &str, b: &str) -> bool {
+    a.to_lowercase() == b.to_lowercase()
 }
 
 /// Text as a value: JSON when it parses as JSON (`30`, `0.5`, `true`, `null`), else a string.
