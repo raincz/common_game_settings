@@ -11,12 +11,14 @@
 //!   `<name>.json`, sparse, holding only what the player set. An option the player never
 //!   touched is absent and follows the code's default as it changes between versions; one
 //!   the player set stays set, even to a value equal to today's default.
-//! - registry (planned, docs/roadmap.md): one declarative table of options (path, class,
-//!   group, help, CLI flag, hotkey, live or startup) that the menu, the command line, the
-//!   generated help and the fidelity summary are views of.
+//! - [`registry`]: one declarative table of options (path, class, group, help, widget, CLI
+//!   flag, hotkey, live or startup), read and written through the config by path, that the
+//!   menu, the command line, the generated help and the fidelity rollup are views of; and a
+//!   check that proves the table against the game's config.
 //!
 //! The behaviour is the one an established port already ships (docs/design.md), so that port
 //! adopts the library with no change its players can see.
 
 pub mod layered;
 pub mod paths;
+pub mod registry;

@@ -77,30 +77,53 @@ see. Ports still in development adopt it and change whatever is needed.
   game should compare a committed baseline with `Config::default()`.
 - **Writes are atomic:** a temporary file beside the target, then a rename.
 
-## The option registry (planned)
+## The option registry (`registry`)
 
-One declarative table, one entry per option, which every other surface is a view of:
+One declarative table, one row (`Spec`) per option, which every other surface is a view of:
+the menu, the command line, the generated help and the fidelity rollup. Adding an option
+means adding a row.
 
 - **path:** the option's dotted path in the config (`render.enhancement.smooth_shading`).
-- **domain and group:** where the menu lists it (`render`, `controls`, `audio`, `gameplay`;
-  a group heading within).
-- **label and help:** the menu text and the hover explanation, per choice where it has
-  choices.
+- **domain and group:** where the menu lists it (a tab, and a heading within it).
+- **label and help:** the menu text and the hover explanation; each choice has its own.
 - **class:** how it relates to the original game: `Preference` (neutral: volume, bindings),
   `Enhancement` (fair improvement), `Debug` (lets you see more, changes nothing), `Patch`
   (fixes an original bug, with the original behaviour as the other arm), `Cheat` (power the
-  original never gave).
-- **fidelity rollup:** a run is `Faithful`, `Enhanced` (enhancements or debug views on) or
-  `Modified` (a cheat or a simulation parameter changed); patches don't change the verdict.
-- **advanced:** whole groups hidden from the menu until its advanced switch is on (debug,
-  patches, cheats, simulation parameters); the file and the command line reach them always.
-- **widget:** read-only, toggle, choice, slider (min, max, step), or stops (fixed values with
-  names).
+  original never gave, or a changed simulation parameter).
+- **faithful:** the original game's value. The rollup counts the options holding anything
+  else: a run is `Faithful`, `Enhanced` (enhancements or debug views on) or `Modified` (a
+  cheat on); patches are counted apart and never change the verdict. An optional override
+  is faithful when unset (null), so any value in it counts.
+- **advanced:** whole groups hidden from the menu, and their hotkeys dead, until the menu's
+  advanced switch is on (debug, patches, cheats, simulation parameters); the file and the
+  command line reach them always.
+- **widget:** read-only, toggle (over any two values, so an enum with two arms works too),
+  choice, slider (min, max, step), stops (fixed values with names), or presets.
+- **presets:** a row with no option of its own that sets several options at once. Which
+  preset is current is never stored but read back from the options (the first preset they
+  all match, else "custom"), so there is nothing extra to persist or to fall out of step.
+  A menu change to it writes its options, not itself.
+- **show:** an optional function for how the value reads (`"off (no fog)"`, `"20 tiles"`)
+  when the widget's labels aren't enough.
 - **CLI flag and hotkey,** optional.
 - **mutability:** `Live` (applies at once) or `Startup` (read at start or level load; the
   menu shows it greyed).
 - **persists:** whether menu changes are written (a situational control the game resets
   itself, such as game speed, isn't).
 
+**Data, not code.** A row lists its values as literals and the library reads and writes the
+option through the serialized config, so a game writes no getter or setter per option, and
+the table can be a `const`. The game keeps its typed `Config` for everything else. Values
+compare as numbers within a small tolerance, because an `f32` through JSON isn't exact.
+
+**Checked against the config.** `Registry::check`, called from one test in the game,
+proves the table: every path exists; every listed value (the original's, each selection, a
+slider's ends, each preset's) can be written and reads back as itself, which catches a
+serde rename or legacy alias drifting from the table; every toggle's and choice's default is
+one of its selections; each preset reads back as itself; and every option in the config is
+in the table or under a path the game names internal (key maps, a data location, the
+menu's own state). An option can't be added to the config and forgotten in the menu.
+
 Game-specific concerns stay in the game: what an option does, and any session rule (a
-network game pinning options to the host's values).
+network game pinning options to the host's values, an option shown only while a gamepad is
+connected).

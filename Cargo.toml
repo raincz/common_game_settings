@@ -2,7 +2,7 @@
 name = "common_game_settings"
 version = "0.1.0"
 edition = "2024"
-description = "The settings platform of a game port: where its files live, a sparse player config over generated defaults, and (planned) a declarative option registry"
+description = "The settings platform of a game port: where its files live, a sparse player config over generated defaults, and a declarative option registry"
 # license: to be chosen by the owner before publishing (docs/roadmap.md)
 publish = false
 
