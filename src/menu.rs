@@ -229,9 +229,10 @@ impl Menu {
                 .any(|(path, _)| (view.pinned)(path)),
             _ => (view.pinned)(spec.path),
         };
-        !matches!(spec.widget, Widget::ReadOnly)
-            && !(view.in_play && spec.mutability == Mutability::Startup)
-            && !pinned
+        let locked = matches!(spec.widget, Widget::ReadOnly)
+            || (view.in_play && spec.mutability == Mutability::Startup)
+            || pinned;
+        !locked
     }
 
     fn focusable(&self, row: &Row, view: &View) -> bool {

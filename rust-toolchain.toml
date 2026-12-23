@@ -1,3 +1,15 @@
+# The toolchain pin, so a green local run means a green CI run: clippy's lints change from
+# release to release, and tracking `stable` would let a new release break CI on a day
+# nothing here changed. Keep `channel` equal to the developer's `rustc --version`; bumping
+# it is a scheduled piece of work (expect new lints).
+#
+# The OLDEST toolchain the library must build with is `rust-version` in Cargo.toml (that
+# of the oldest game using it); CI tests it separately.
+#
+# `profile = "default"`, not "minimal": minimal omits rustdoc, and `cargo test` runs the
+# doc-tests.
+
 [toolchain]
-channel = "stable"
+channel = "1.100.1"
+profile = "default"
 components = ["rustfmt", "clippy"]

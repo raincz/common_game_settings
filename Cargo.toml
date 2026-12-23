@@ -2,6 +2,9 @@
 name = "common_game_settings"
 version = "0.1.0"
 edition = "2024"
+# The oldest toolchain the library builds with: that of the oldest game using it. CI tests
+# it (.github/workflows/ci.yml, job `oldest`).
+rust-version = "1.96"
 description = "The settings platform of a game port: where its files live, a sparse player config over generated defaults, and a declarative option registry"
 license = "GPL-3.0-or-later"
 # Not published to crates.io for now (docs/roadmap.md); games depend on it by git.

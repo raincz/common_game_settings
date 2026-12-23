@@ -77,6 +77,13 @@ overrides.apply(&REGISTRY, &mut cfg)?; // for this run only, never persisted
 - [docs/design.md](docs/design.md): the standard it follows, file by file, and why.
 - [docs/roadmap.md](docs/roadmap.md): milestones, adoption, open decisions.
 
+## Development
+
+`cargo test`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` are what
+CI runs on every push (Linux, Windows, macOS), plus the tests on the oldest supported
+toolchain (`rust-version` in `Cargo.toml`, the oldest game's). The toolchain is pinned in
+`rust-toolchain.toml` so local and CI lint alike; there are no releases.
+
 ## Licence
 
 GPL-3.0-or-later (see [LICENSE](LICENSE)). Not published to crates.io; depend on it by git.
