@@ -18,11 +18,18 @@
 //! - [`cli`]: options set for one run (`--set path=value` and each option's own flag, never
 //!   written to the file), the generated `--help` laid out in the game's sections, and the
 //!   options summary.
+//! - [`bindings`]: the game's actions and, per input device, a map from action to bindings,
+//!   kept in the config as an option subtree; inputs are names the game defines, so any
+//!   input library works.
+//! - [`menu`]: what an options menu lists, shows and changes (tabs, rows, live and changed
+//!   state, help, gamepad navigation, slider drags), without drawing.
 //!
 //! The behaviour is the one an established port already ships (docs/design.md), so that port
 //! adopts the library with no change its players can see.
 
+pub mod bindings;
 pub mod cli;
 pub mod layered;
+pub mod menu;
 pub mod paths;
 pub mod registry;

@@ -32,11 +32,20 @@
   well and what the established port already ships; `check_help` keeps it complete. The
   options summary, deferred from M2, is here too.
 
-## M4: the menu model
+## M4: the menu model (done 2026-12-23)
 - What a menu needs to draw and drive the options, without drawing: tabs, groups, rows,
   current value, choices or slider range, help text, greyed (startup) and hidden (advanced)
   state, the action for a change (set, persist). Each game draws it its own way.
 - Key bindings as an option type (one or two keys per action), and gamepad bindings.
+- As built: inputs are names the game defines (no windowing library in the library), one
+  `Layout` per device; gamepad navigation and slider drags are in the model, scrolling and
+  hit-testing stay with the game's geometry.
+
+## After M4
+- The established port adopts the whole library in one step (below).
+- Open questions from the build, none blocking: kinds of folders a game declares itself
+  (see the design's paths section); whether a row ever needs a computed value (no case
+  yet).
 
 ## Adoption
 - **The established port** adopts everything in one step once the library is complete: the

@@ -152,3 +152,53 @@ connected).
 - **Summary.** Every option under its group: a `•` where it differs from the original, the
   current value, its choices with the original's marked `*`, and how to reach it (hotkey,
   flags, path); options read only at start are marked.
+
+## Bindings (`bindings`)
+
+- **Actions** are one table: id (the key in the file), label, group, help, whether held or
+  pressed, and how it meets modifiers it wasn't bound with.
+- **Devices** each have a layout: the config path of their map, the slots per action, the
+  modifier names, the shipped bindings, and the fixed actions. The map is a field of the
+  config (`Bindings<Keys>`), read and written as `{ "<action id>": ["<binding>", …] }`.
+- **Inputs are names** the game defines (`KeyW`, `Mouse:Left`, `View+North`): the layout
+  says which exist, how they read in the menu, and which modifier a modifier key's own
+  press carries. The library never sees a key code, so any windowing or input library
+  works.
+- **One owner per binding:** assigning a binding takes it off whichever action had it, and
+  says which (for a notice). A slot's old binding is replaced; bindings stay packed to the
+  front, because the file spells them as a list.
+- **Fixed actions** keep their shipped bindings: not listed, not saved, and their bindings
+  can't be given to another action.
+- **Resolving a press:** the action bound to exactly that input and modifier set first;
+  else a tolerant action bound to the bare input. So flying works with Shift held, and a
+  bare-letter toggle can't shadow a Shift chord.
+- **Absent or set, again:** a rebind persists that one action's key
+  (`controls.keymap.throttle_forward`); resetting unsets the whole map. Reading is lenient:
+  unknown actions and unreadable or fixed bindings are skipped with a note, and actions the
+  file doesn't name keep their defaults.
+
+## The menu model (`menu`)
+
+The menu's logic without its drawing. Each game draws its own way; everything it shows
+and every change comes from here.
+
+- **Tabs** are domains of the table, in the game's order and with its titles.
+- **Rows** of a tab: a heading per group (the group's last part, uppercased, left out where
+  it only repeats the tab's title), the group's options, and optionally the binding section
+  after a chosen group (a heading per action group, a row per listed action, a reset row).
+  Advanced groups are left out while the advanced switch is off; the game can hide rows of
+  its own (an option that only means something with a gamepad connected).
+- **Live:** a row can change now unless it is read-only, a startup option while the game is
+  being played, or pinned by a session rule (a network game's host settings; a presets row
+  is pinned when any of its options is).
+- **Changed:** a value off the code's default, drawn bright; one at the default, quiet.
+- **Help:** the option's text, and the current choice's (toggle, choice, preset, "custom").
+- **Gamepad navigation:** the focus walks the tab bar, the live rows and the advanced
+  switch; left and right step a value, press flips or steps, starts a capture on an action
+  row, or resets the bindings; back goes up a level and finally closes. Each step reports
+  what the game must do: apply and persist a change, capture an input, reset, flip the
+  advanced switch, close.
+- **Pointer:** a click on a toggle or choice steps it; a drag along a slider sets the nearest
+  step or stop from the position. Hit-testing and scrolling stay with the game, which owns
+  the geometry.
+

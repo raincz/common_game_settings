@@ -1,8 +1,11 @@
 //! The test fixture: a small config shaped like a real port's (plain toggles, an enum toggle
 //! with legacy aliases, a choice, a float slider, whole-number stops, an optional override,
-//! a preset row, internal state that isn't an option) and its table.
+//! a preset row, internal state that isn't an option) and its table; an action table with a
+//! keyboard and a gamepad layout; and a menu over them.
 #![allow(dead_code)]
 
+use common_game_settings::bindings::{Action, Bindings, Device, Kind, Layout, ModRule};
+use common_game_settings::menu::{Menu, Tab};
 use common_game_settings::registry::{
     Choice, Class, Cli, Lit, Mutability, Preset, Registry, Spec, Stop, Widget,
 };
@@ -64,6 +67,8 @@ pub struct Config {
     pub gameplay: Gameplay,
     pub keys: BTreeMap<String, String>,
     pub gamedata: Option<String>,
+    pub keymap: Bindings<Keys>,
+    pub padmap: Bindings<Pads>,
 }
 
 pub const PATCH_ARM: [Lit; 2] = [Lit::Str("retail"), Lit::Str("patched")];
@@ -126,21 +131,6 @@ pub const SPECS: &[Spec] = &[
         ..Spec::NEW
     },
     Spec {
-        path: "render.crosshair",
-        domain: "render",
-        group: "render · enhancement",
-        label: "crosshair",
-        class: Class::Enhancement,
-        help: "Shows a cross where spells will aim.",
-        widget: Widget::toggle(["No crosshair", "A crosshair"]),
-        faithful: Lit::Bool(false),
-        cli: Cli::Switch {
-            on: "--crosshair",
-            off: "--no-crosshair",
-        },
-        ..Spec::NEW
-    },
-    Spec {
         path: "render.fog",
         domain: "render",
         group: "render · preference",
@@ -166,6 +156,21 @@ pub const SPECS: &[Spec] = &[
         cli: Cli::Value {
             flag: "--fog-distance",
             meta: "TILES",
+        },
+        ..Spec::NEW
+    },
+    Spec {
+        path: "render.crosshair",
+        domain: "render",
+        group: "render · enhancement",
+        label: "crosshair",
+        class: Class::Enhancement,
+        help: "Shows a cross where spells will aim.",
+        widget: Widget::toggle(["No crosshair", "A crosshair"]),
+        faithful: Lit::Bool(false),
+        cli: Cli::Switch {
+            on: "--crosshair",
+            off: "--no-crosshair",
         },
         ..Spec::NEW
     },
@@ -254,8 +259,150 @@ pub const REGISTRY: Registry = Registry {
     advanced: &["gameplay · patches", "gameplay · cheat"],
 };
 
-pub const INTERNAL: &[&str] = &["keys", "gamedata"];
+pub const INTERNAL: &[&str] = &["keys", "gamedata", "keymap", "padmap"];
 
 pub fn spec(path: &str) -> &'static Spec {
     REGISTRY.get(path).expect("a row")
 }
+
+pub const ACTIONS: &[Action] = &[
+    Action {
+        id: "forward",
+        label: "Accelerate",
+        group: "Flight",
+        help: "Fly forward.",
+        kind: Kind::Hold,
+        rule: ModRule::Tolerant,
+    },
+    Action {
+        id: "selector",
+        label: "Spell selector",
+        group: "Spells",
+        help: "Hold to choose a spell.",
+        kind: Kind::Hold,
+        rule: ModRule::Tolerant,
+    },
+    Action {
+        id: "demolish",
+        label: "Demolish",
+        group: "Spells",
+        help: "Knock down the building you aim at.",
+        kind: Kind::Press,
+        rule: ModRule::Exact,
+    },
+    Action {
+        id: "map",
+        label: "Map",
+        group: "Screens",
+        help: "Open the map.",
+        kind: Kind::Press,
+        rule: ModRule::Exact,
+    },
+    Action {
+        id: "sky",
+        label: "Sky",
+        group: "Screens",
+        help: "Toggle the sky.",
+        kind: Kind::Press,
+        rule: ModRule::Exact,
+    },
+];
+
+const KEY_NAMES: &[&str] = &[
+    "KeyW",
+    "KeyL",
+    "KeyQ",
+    "ArrowUp",
+    "Enter",
+    "F6",
+    "ShiftLeft",
+    "ControlLeft",
+    "ControlRight",
+    "Mouse:Left",
+];
+
+fn key_label(name: &str) -> String {
+    match name {
+        "ArrowUp" => "Up".into(),
+        "Mouse:Left" => "Mouse L".into(),
+        "ControlLeft" => "Left Ctrl".into(),
+        "ControlRight" => "Right Ctrl".into(),
+        n => n.strip_prefix("Key").unwrap_or(n).into(),
+    }
+}
+
+fn key_carries(name: &str) -> Option<&'static str> {
+    match name {
+        "ShiftLeft" => Some("Shift"),
+        "ControlLeft" | "ControlRight" => Some("Ctrl"),
+        _ => None,
+    }
+}
+
+pub const KEYS: Layout = Layout {
+    path: "keymap",
+    noun: "key",
+    slots: 2,
+    modifiers: &["Shift", "Ctrl", "Alt"],
+    actions: ACTIONS,
+    defaults: &[
+        ("forward", &["KeyW", "ArrowUp"]),
+        ("selector", &["ControlLeft", "ControlRight"]),
+        ("demolish", &["Shift+KeyL"]),
+        ("map", &["Enter"]),
+        ("sky", &["F6"]),
+    ],
+    fixed: &["sky"],
+    known: |n| KEY_NAMES.contains(&n),
+    label: key_label,
+    carries: key_carries,
+};
+
+pub struct Keys;
+impl Device for Keys {
+    const LAYOUT: &'static Layout = &KEYS;
+}
+
+fn no_carry(_: &str) -> Option<&'static str> {
+    None
+}
+
+pub const PADS: Layout = Layout {
+    path: "padmap",
+    noun: "pad input",
+    slots: 1,
+    modifiers: &["View"],
+    actions: ACTIONS,
+    defaults: &[
+        ("forward", &["South"]),
+        ("demolish", &["View+North"]),
+        ("map", &["View"]),
+    ],
+    fixed: &["sky"],
+    known: |n| ["South", "North", "East", "View", "Menu"].contains(&n),
+    label: |n| n.to_string(),
+    carries: no_carry,
+};
+
+pub struct Pads;
+impl Device for Pads {
+    const LAYOUT: &'static Layout = &PADS;
+}
+
+pub static MENU: Menu = Menu {
+    registry: &REGISTRY,
+    tabs: &[
+        Tab {
+            domain: "render",
+            title: "VISUALS",
+            bindings_after: None,
+        },
+        Tab {
+            domain: "gameplay",
+            title: "GAMEPLAY",
+            bindings_after: Some("gameplay · controls"),
+        },
+    ],
+    bindings: Some(&KEYS),
+    bindings_prefix: "KEYS: ",
+};

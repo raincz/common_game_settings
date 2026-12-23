@@ -13,7 +13,8 @@ code, with nothing about files, defaults or locations to re-decide.
 | `layered`: sparse player file over a generated defaults baseline | done |
 | `registry`: one const table of options (classes, groups, help, widgets, presets, CLI flags, hotkeys, live/startup), the fidelity rollup, a check against the config | done |
 | `cli`: `--set path=value` and per-option flags for one run, generated `--help`, options summary | done |
-| menu model (labels, choices, sliders, advanced switch) | planned (M4) |
+| `bindings`: actions and per-device binding maps (keyboard, gamepad) as config options | done |
+| `menu`: tabs, rows, live and changed state, help, gamepad navigation, slider drags | done |
 
 ## The two rules it exists for
 
